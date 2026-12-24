@@ -1,0 +1,54 @@
+/* Additions for the public edition, on top of site.css. */
+.part>header p{max-width:44ch}
+.joinrow,.addrow{align-items:flex-end;gap:14px}
+.joinrow .field{flex:1 1 160px} .joinrow button{min-height:46px;min-width:110px}
+.addrow .field{flex:1 1 130px}
+#committees .pick .n{font-size:26px}
+#custom-wrap{margin-top:14px}
+.seeds .pick>span{gap:2px;padding:12px 46px 12px 16px}
+.link-state{color:var(--hot-ink)} .link-state.ok{color:var(--muted)}
+.room.big{margin-top:0;height:clamp(320px,44vw,600px)}
+.narrowtop{padding-top:12px}
+.room:not(.is3d){display:flex;align-items:center;justify-content:center;height:auto;min-height:220px;padding:20px}
+.flat{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.flat li{background:var(--white);border:1px solid var(--line);padding:10px 18px;font-weight:650;display:flex;flex-direction:column;align-items:center}
+.flat li.chairplate{flex-basis:100%;max-width:200px;background:var(--hot);border:0;font-family:var(--display);font-size:24px}
+.flat li.you{background:var(--ink);color:var(--white)}
+.flat li.on{background:var(--hot)}
+.flat li.raised{border:3px solid var(--hot)}
+.flat small{font-weight:400}
+.people{list-style:none;margin:0;padding:0}
+.people li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.people li>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.row.between{justify-content:space-between}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.photo{display:block;max-width:100%;height:auto;border:1px solid var(--line)}
+#desk-top:empty{display:none}
+#screen-live .speaker{position:static;width:auto;margin:0}
+#screen-live .speaker .timer{margin-left:auto;font-size:34px}
+.composer .tabs button[aria-pressed="true"]{background:none}
+.gauge .row{margin-top:6px} .gauge .row button{min-width:64px}
+.markrow{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.markrow>div:first-child{display:flex;flex-direction:column;flex:1 1 260px;min-width:0}
+.fives{display:flex;gap:4px} .fives button{width:46px;padding:0}
+.fives button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink)}
+.bigscore{font:700 44px/1 var(--display);letter-spacing:-.04em}
+#marking h2,#results h2{font-size:clamp(34px,4.6vw,56px);letter-spacing:-.04em}
+.moves .tagwho{flex-basis:130px}
+#record:empty::after{content:"Nothing recorded yet.";color:var(--muted)}
+@media (min-width:900px){ #tabbar{display:none} }
+@media (max-width:899px){
+  #tabbar{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .room,.is3d{height:min(86vw,420px)}
+  .fives button{width:52px}
+  .composer{max-height:none;overflow:visible;padding:20px}
+}
+.phoneonly{display:none}
+@media (max-width:899px){ .phoneonly{display:flex} .wide{width:100%;min-height:52px} }
+.photobtn{border:0;padding:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:0;background:none}
+.photobtn:hover:not(:disabled){background:none;color:inherit}
+.photobtn .photo{max-height:240px;width:auto} .photobtn span{text-decoration:underline}
+.photobtn[aria-pressed="true"] .photo{max-height:none;width:100%}
+.thinking{color:var(--ink);background:var(--hot);padding:1px 10px;font-weight:650}
+.aibar{gap:10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+#ai-size{margin-top:8px}
