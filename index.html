@@ -30,16 +30,19 @@
 ]}
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=Exo+2:wght@600;700&display=swap">
-<link rel="stylesheet" href="css/site.css">
-<link rel="stylesheet" href="css/public.css">
+<link rel="stylesheet" href="css/site.css?v=3">
+<link rel="stylesheet" href="css/public.css?v=3">
 </head>
 <body>
 
 <header class="top">
   <span class="brand">crisisroom.</span>
   <span class="hdinfo" id="hd-info"></span>
-  <button type="button" id="hd-sound" data-act="sound">Sound on</button>
-  <button type="button" id="hd-leave" data-act="leave" hidden>Leave</button>
+  <details class="menu" id="menu"><summary>Menu</summary><div>
+    <button type="button" id="hd-sound" data-act="sound" aria-pressed="true">Sound: on</button>
+    <button type="button" id="hd-full" data-act="full">Full screen</button>
+    <button type="button" id="hd-leave" data-act="leave" hidden>Leave session</button>
+  </div></details>
 </header>
 
 <main>
@@ -54,13 +57,16 @@
       <div class="art" id="art"><img src="img/mics.webp" alt="A cluster of press microphones" style="--d:14" onload="window.alignArt && alignArt()"></div>
       <div class="band" id="band"><img src="img/mics.webp" alt="" style="--d:14"></div>
       <p class="credit">Founded by Aliul Islam Arnob</p>
-      <button type="button" class="go" data-act="goto" data-to="setup">Chair a session <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button>
+      <div class="go2">
+        <button type="button" class="go" data-act="goto" data-to="setup">Chair a session <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button>
+        <button type="button" class="go alt" data-act="to-join">Join with a code</button>
+      </div>
     </div>
 
     <div id="resume"></div>
 
     <section class="part" id="join">
-      <header><h2>join.</h2><p class="muted">Got a code from your chair? Type it here.</p></header>
+      <header><h2>join.</h2><p class="muted">Your chair has a 6-character code. Type it here.</p></header>
       <form class="row joinrow" id="join-form">
         <label class="field">Code<input type="text" id="join-code" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
         <label class="field">Your name<input type="text" id="join-name" maxlength="30" autocomplete="off"></label>
@@ -69,53 +75,66 @@
       </form>
     </section>
 
-    <form id="setup">
-      <section class="part">
-        <header><h2>committee.</h2><p class="muted">Or chair your own session: pick a committee, then a crisis.</p></header>
-        <div class="grid" id="committees" role="radiogroup" aria-label="Committee"></div>
-        <div class="room" id="room-preview"></div>
-        <label class="field" id="custom-wrap" hidden>Name of your committee<input type="text" id="custom-name" maxlength="80" placeholder="For example, Arab League 2010"></label>
+    <form id="setup" class="part">
+      <header><h2>chair.</h2>
+        <ol class="steps" id="steps">
+          <li><button type="button" data-act="step" data-n="1">1. Committee</button></li>
+          <li><button type="button" data-act="step" data-n="2">2. Crisis</button></li>
+          <li><button type="button" data-act="step" data-n="3">3. Settings</button></li>
+        </ol>
+      </header>
+
+      <section class="step" data-step="1" aria-label="Committee">
+        <div class="pickroom">
+          <div>
+            <div class="grid" id="committees" role="radiogroup" aria-label="Committee"></div>
+            <button type="button" class="link" id="all-committees" data-act="all-committees">Show all committees</button>
+            <label class="field" id="custom-wrap" hidden>Name of your committee<input type="text" id="custom-name" maxlength="80" placeholder="For example, Arab League 2010"></label>
+          </div>
+          <div class="room" id="room-preview"></div>
+        </div>
       </section>
 
-      <div class="part two">
-        <section class="stack">
-          <h2>crisis.</h2>
-          <div class="seeds" id="crises" role="radiogroup" aria-label="Which crisis"></div>
-          <details id="own" class="card"><summary><strong>Write your own crisis</strong></summary>
-            <div class="stack" style="margin-top:12px">
-              <label class="field">Title<input type="text" id="own-title" maxlength="80"></label>
-              <label class="field">Opening update<textarea id="own-open" maxlength="800" rows="3" placeholder="What has just happened?"></textarea></label>
-              <label class="field">Later updates, one per line (optional). Rounds without one get a general prompt.<textarea id="own-more" rows="4" maxlength="2500" placeholder="Round 2 update&#10;Round 3 update"></textarea></label>
-              <p class="small muted">Then choose "Write your own" in the list above.</p>
-            </div>
-          </details>
-        </section>
-        <section class="stack" style="gap:22px">
-          <h2>table.</h2>
-          <fieldset><legend>How will you play?</legend><div class="chips">
-            <label><input type="radio" name="mode" value="online" checked><span>Online, each on their own device</span></label>
-            <label><input type="radio" name="mode" value="screen"><span>Same room, one screen</span></label>
-          </div></fieldset>
-          <fieldset><legend>Who chairs?</legend><div class="chips">
-            <label><input type="radio" name="who" value="" checked><span>I do</span></label>
-            <label><input type="radio" name="who" value="assist"><span>I do, AI helps</span></label>
-            <label><input type="radio" name="who" value="auto"><span>The AI does</span></label>
-          </div>
-          <div id="ai-size" class="stack" hidden><div class="chips">
-            <label><input type="radio" name="size" value="full" checked><span>Full AI, about 2.3 GB</span></label>
-            <label><input type="radio" name="size" value="light"><span>Light AI, about 1 GB</span></label>
-          </div></div>
-          <p class="small muted" id="ai-note">The AI runs inside your browser, free. It downloads once, so use Wi-Fi and a good laptop.</p></fieldset>
-          <fieldset><legend>Level</legend><div class="chips" id="set-level"></div><p class="small muted" id="level-note"></p></fieldset>
-          <label class="field">Length<select id="set-rounds"><option value="2">2 rounds, about 20 minutes</option><option value="3" selected>3 rounds, about 30 minutes</option><option value="5">5 rounds, about 50 minutes</option></select></label>
-          <label class="field">Agenda (optional)<input type="text" id="set-agenda" maxlength="200" autocomplete="off"></label>
-        </section>
+      <section class="step" data-step="2" aria-label="Crisis" hidden>
+        <div class="seeds" id="crises" role="radiogroup" aria-label="Which crisis"></div>
+        <div id="own" class="card stack" hidden>
+          <label class="field">Title<input type="text" id="own-title" maxlength="80"></label>
+          <label class="field">Opening update<textarea id="own-open" maxlength="800" rows="3" placeholder="What has just happened?"></textarea></label>
+          <label class="field">Later updates, one per line (optional). Rounds without one get a general prompt.<textarea id="own-more" rows="4" maxlength="2500" placeholder="Round 2 update&#10;Round 3 update"></textarea></label>
+        </div>
+      </section>
+
+      <section class="step settings" data-step="3" aria-label="Settings" hidden>
+        <fieldset><legend>How will you play?</legend><div class="chips">
+          <label><input type="radio" name="mode" value="online" checked><span>Online, each on their own device</span></label>
+          <label><input type="radio" name="mode" value="screen"><span>Same room, one screen</span></label>
+        </div></fieldset>
+        <fieldset><legend>Who chairs?</legend><div class="chips">
+          <label><input type="radio" name="who" value="" checked><span>I do</span></label>
+          <label><input type="radio" name="who" value="assist"><span>I do, AI helps</span></label>
+          <label><input type="radio" name="who" value="auto"><span>The AI does</span></label>
+        </div>
+        <div id="ai-size" class="stack" hidden><div class="chips">
+          <label><input type="radio" name="size" value="full" checked><span>Full AI, about 2.3 GB</span></label>
+          <label><input type="radio" name="size" value="light"><span>Light AI, about 1 GB</span></label>
+        </div>
+        <p class="small muted" id="ai-note">The AI runs inside your browser, free. It downloads once, so use Wi-Fi and a good laptop.</p></div></fieldset>
+        <fieldset><legend>Level</legend><div class="chips" id="set-level"></div><p class="small muted" id="level-note"></p></fieldset>
+        <label class="field">Length<select id="set-rounds"><option value="2">2 rounds, about 20 minutes</option><option value="3" selected>3 rounds, about 30 minutes</option><option value="5">5 rounds, about 50 minutes</option></select></label>
+        <details><summary>Add an agenda (optional)</summary><label class="field">Agenda<input type="text" id="set-agenda" maxlength="200" autocomplete="off"></label></details>
+      </section>
+
+      <div class="start stepbar"><p id="setup-sum" aria-live="polite"></p>
+        <div class="stepbtns">
+          <button type="button" class="quiet" id="step-back" data-act="step-back">Back</button>
+          <button type="button" id="step-next" data-act="step-next"><span>Next</span></button>
+          <button type="submit" id="open-room"><span>Open the room</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button>
+        </div>
       </div>
-      <div class="start"><p>Your device runs the room. Chair it yourself or hand it to the AI.</p><button type="submit"><span>Open the room</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button></div>
     </form>
 
     <div class="part two">
-      <section class="stack"><h2>leaderboard.</h2><div class="stack" id="board-home"></div></section>
+      <section class="stack" id="board-wrap" hidden><h2>leaderboard.</h2><div class="stack" id="board-home"></div></section>
       <section class="stack" id="progress-home"></section>
     </div>
 
@@ -171,59 +190,62 @@
     </div>
   </section>
 
-  <section id="screen-live" hidden data-show="room">
+  <section id="screen-live" hidden data-show="room" data-side="floor">
+    <div data-tab="impact" class="meters">
+      <div class="gauges" id="gauges"></div>
+      <div id="adjust"></div>
+    </div>
     <div class="split">
       <div class="col stack">
         <div data-tab="room" class="stack">
           <article class="card bulletin" id="bulletin"></article>
           <div id="twist"></div>
-          <div id="news-next"></div>
+        </div>
+        <div data-tab="room" class="stack">
           <div class="stagebar" id="stage-bar"></div>
           <div class="room" id="live-room"></div>
           <div class="worldmap" id="live-map" hidden></div>
           <div id="map-key" hidden></div>
         </div>
-        <div data-tab="impact" class="stack">
-          <div class="gauges card" id="gauges"></div>
-          <div class="card stack" id="timeline"></div>
-        </div>
+        <details class="card" data-tab="impact" id="story"><summary>What has happened so far</summary><div class="stack" id="timeline"></div></details>
       </div>
       <div class="col stack">
-        <div data-tab="floor" class="stack">
+        <div data-tab="room floor papers" id="votebar"></div>
+        <div data-tab="room floor" class="card stack first" id="desk-top"></div>
+        <div class="sidetabs" id="sidetabs" role="group" aria-label="Sections"></div>
+        <div data-tab="floor" data-panel="floor" class="stack">
           <div class="card stack" id="floor"></div>
+          <form class="card pane" id="pane-speech">
+            <label class="field from">Who is speaking<select id="speech-seat"></select></label>
+            <label class="field"><span id="speech-label">Your speech</span><textarea id="f-speech" maxlength="2000"></textarea></label>
+            <div class="starters row" id="starters"></div>
+            <div class="row"><button type="submit" class="primary" id="speech-send">Deliver speech</button><button type="button" class="plain" data-act="mic" data-for="f-speech" aria-pressed="false">Speak it</button></div>
+          </form>
+          <details class="card" id="record-wrap" open><summary>Record of debate</summary><ol class="record" id="record"></ol></details>
         </div>
-        <div data-tab="directives" class="stack">
-          <div class="card stack" id="desk-top"></div>
-          <div class="card composer stack" id="composer">
-            <div class="tabs" id="ctabs" role="group" aria-label="What to write"></div>
-            <form class="pane" id="pane-speech">
-              <label class="field from">Who is speaking<select id="speech-seat"></select></label>
-              <label class="field"><span id="speech-label">Your speech</span><textarea id="f-speech" maxlength="2000"></textarea></label>
-              <div class="starters row" id="starters"></div>
-              <div class="row"><button type="submit" class="primary" id="speech-send">Deliver speech</button><button type="button" data-act="mic" data-for="f-speech" aria-pressed="false">Speak it</button></div>
-            </form>
-            <form class="pane" id="pane-paper" hidden>
+        <div data-tab="papers" data-panel="papers" class="stack">
+          <details class="card" id="write-paper"><summary id="write-paper-label">Write a directive</summary>
+            <form class="pane" id="pane-paper">
               <label class="field from">From<select id="paper-seat"></select></label>
               <label class="field">Title<input type="text" id="f-title" maxlength="80" autocomplete="off"></label>
               <label class="field">What happens, who does it, how and by when<textarea id="f-paper" maxlength="3000" rows="5"></textarea></label>
-              <div class="row"><label class="filebtn">Add a photo of your paper<input type="file" id="f-photo" accept="image/*"></label><button type="button" data-act="mic" data-for="f-paper" aria-pressed="false">Speak it</button></div>
+              <div class="row"><label class="filebtn">Add a photo of your paper<input type="file" id="f-photo" accept="image/*"></label><button type="button" class="plain" data-act="mic" data-for="f-paper" aria-pressed="false">Speak it</button></div>
               <div id="photo-state"></div>
               <div class="row"><button type="submit" class="primary">Table the directive</button></div>
             </form>
-            <form class="pane" id="pane-note" hidden>
-              <label class="field">Only the chair sees this<textarea id="f-note" maxlength="1200"></textarea></label>
-              <div class="row"><button type="submit" class="primary">Send privately</button><button type="button" data-act="mic" data-for="f-note" aria-pressed="false">Speak it</button></div>
-            </form>
-            <form class="pane" id="pane-jot" hidden>
-              <label class="field from">About<select id="jot-seat"></select></label>
-              <label class="field">What you noticed (only you see this)<textarea id="f-jot" maxlength="600"></textarea></label>
-            </form>
-          </div>
+          </details>
           <div class="card stack" id="papers"></div>
-          <div class="card stack" id="notes-card" hidden><div class="stack" id="notes"></div></div>
         </div>
-        <div data-tab="floor" class="stack">
-          <div class="card stack"><h3>Record of debate</h3><ol class="record" id="record"></ol></div>
+        <div data-tab="notes" data-panel="notes" class="stack">
+          <form class="card pane" id="pane-note">
+            <label class="field">Private note. Only the chair sees this<textarea id="f-note" maxlength="1200"></textarea></label>
+            <div class="row"><button type="submit" class="primary">Send privately</button><button type="button" class="plain" data-act="mic" data-for="f-note" aria-pressed="false">Speak it</button></div>
+          </form>
+          <div class="card stack" id="notes-card"><div class="stack" id="notes"></div></div>
+          <form class="card pane" id="pane-jot">
+            <label class="field from">My notes about<select id="jot-seat"></select></label>
+            <label class="field">What you noticed (only you see this)<textarea id="f-jot" maxlength="600"></textarea></label>
+          </form>
         </div>
       </div>
     </div>
@@ -231,7 +253,8 @@
       <nav class="tabbar" id="tabbar" aria-label="Sections">
         <button type="button" data-act="tab" data-t="room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v9H4zM8 20h8M12 15v5"/></svg>News</button>
         <button type="button" data-act="tab" data-t="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg>Floor</button>
-        <button type="button" data-act="tab" data-t="directives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Desk</button>
+        <button type="button" data-act="tab" data-t="papers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Papers</button>
+        <button type="button" data-act="tab" data-t="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg>Notes</button>
         <button type="button" data-act="tab" data-t="impact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Meters</button>
       </nav>
     </div>
@@ -243,11 +266,12 @@
 
 <div id="toast" role="status" hidden></div>
 <noscript><p style="padding:24px">CrisisRoom needs JavaScript turned on.</p></noscript>
-<script src="js/peerjs.min.js"></script>
-<script src="js/data.js"></script>
-<script src="js/look.js"></script>
-<script src="js/brain.js"></script>
-<script src="js/pilot.js"></script>
-<script src="js/app.js"></script>
+<script src="js/peerjs.min.js?v=3"></script>
+<script src="js/data.js?v=3"></script>
+<script src="js/look.js?v=3"></script>
+<script src="js/brain.js?v=3"></script>
+<script src="js/pilot.js?v=3"></script>
+<script src="js/effects.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
