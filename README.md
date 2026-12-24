@@ -9,4 +9,6 @@ Play it here: **https://afraztaisha-arch.github.io/crisisroom/**
 - Speeches, directives, private notes, votes, marks and feedback
 - Free, with no sign-up
 
-Founded by Ailul Islam Arnob and Ojayer Ibn Omar. Published by [Afraztaisha](https://github.com/afraztaisha-arch).
+Founded by Aliul Islam Arnob. Published by [Afraztaisha](https://github.com/afraztaisha-arch).
+
+© 2026 Aliul Islam Arnob. CrisisRoom is the intellectual property of Aliul Islam Arnob. Open-source parts keep their own licences.
