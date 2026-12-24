@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrisisRoom: Model UN crisis simulator</title>
+<meta name="description" content="Run a Model UN crisis with your friends. Free, no sign-up. Founded by Ailul Islam Arnob and Ojayer Ibn Omar.">
+<meta name="author" content="Ailul Islam Arnob and Ojayer Ibn Omar">
+<meta name="theme-color" content="#f0f0f0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ff512f'/%3E%3Cpath d='M8 8h16v6H14v4h10v6H8z' fill='%230b0b0b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&family=Exo+2:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/public.css">
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">crisisroom.</span>
+  <span class="hdinfo" id="hd-info"></span>
+  <button type="button" id="hd-sound" data-act="sound">Sound on</button>
+  <button type="button" id="hd-leave" data-act="leave" hidden>Leave</button>
+</header>
+
+<main>
+  <section id="screen-home" hidden>
+    <div class="hero" id="hero">
+      <i class="orb" style="width:360px;height:360px;left:7%;top:2%;--d:-6"></i>
+      <i class="orb" style="width:210px;height:210px;left:20%;bottom:5%;--d:-14"></i>
+      <i class="orb" style="width:34px;height:34px;left:28%;top:24%;--d:-26"></i>
+      <h1 class="word">crisis<br>room.</h1>
+      <p class="lead">Run a Model UN crisis with your friends. Chair it yourself or let the AI. Free, with no sign-up.</p>
+      <p class="vert">Speak<br>Direct<br>Decide</p>
+      <div class="art" id="art"><img src="img/mics.webp" alt="A cluster of press microphones" style="--d:14" onload="window.alignArt && alignArt()"></div>
+      <div class="band" id="band"><img src="img/mics.webp" alt="" style="--d:14"></div>
+      <p class="credit">Founded by Ailul Islam Arnob and Ojayer Ibn Omar</p>
+      <button type="button" class="go" data-act="goto" data-to="setup">Chair a session <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button>
+    </div>
+
+    <div id="resume"></div>
+
+    <section class="part" id="join">
+      <header><h2>join.</h2><p class="muted">Got a code from your chair? Type it here.</p></header>
+      <form class="row joinrow" id="join-form">
+        <label class="field">Code<input type="text" id="join-code" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
+        <label class="field">Your name<input type="text" id="join-name" maxlength="30" autocomplete="off"></label>
+        <label class="field">Your country<input type="text" id="join-country" maxlength="40" autocomplete="off"></label>
+        <button type="submit" class="primary">Join</button>
+      </form>
+    </section>
+
+    <form id="setup">
+      <section class="part">
+        <header><h2>committee.</h2><p class="muted">Or chair your own session: pick a committee, then a crisis.</p></header>
+        <div class="grid" id="committees" role="radiogroup" aria-label="Committee"></div>
+        <div class="room" id="room-preview"></div>
+        <label class="field" id="custom-wrap" hidden>Name of your committee<input type="text" id="custom-name" maxlength="80" placeholder="For example, Arab League 2010"></label>
+      </section>
+
+      <div class="part two">
+        <section class="stack">
+          <h2>crisis.</h2>
+          <div class="seeds" id="crises" role="radiogroup" aria-label="Which crisis"></div>
+          <details id="own" class="card"><summary><strong>Write your own crisis</strong></summary>
+            <div class="stack" style="margin-top:12px">
+              <label class="field">Title<input type="text" id="own-title" maxlength="80"></label>
+              <label class="field">Opening update<textarea id="own-open" maxlength="800" rows="3" placeholder="What has just happened?"></textarea></label>
+              <label class="field">Later updates, one per line (optional)<textarea id="own-more" rows="4" maxlength="2500" placeholder="Round 2 update&#10;Round 3 update"></textarea></label>
+              <p class="small muted">Then choose "Write your own" in the list above.</p>
+            </div>
+          </details>
+        </section>
+        <section class="stack" style="gap:22px">
+          <h2>table.</h2>
+          <fieldset><legend>How will you play?</legend><div class="chips">
+            <label><input type="radio" name="mode" value="online" checked><span>Online, each on their own device</span></label>
+            <label><input type="radio" name="mode" value="screen"><span>Same room, one screen</span></label>
+          </div></fieldset>
+          <fieldset><legend>Who chairs?</legend><div class="chips">
+            <label><input type="radio" name="who" value="" checked><span>I do</span></label>
+            <label><input type="radio" name="who" value="assist"><span>I do, AI helps</span></label>
+            <label><input type="radio" name="who" value="auto"><span>The AI does</span></label>
+          </div>
+          <div id="ai-size" class="stack" hidden><div class="chips">
+            <label><input type="radio" name="size" value="full" checked><span>Full AI, about 2.3 GB</span></label>
+            <label><input type="radio" name="size" value="light"><span>Light AI, about 1 GB</span></label>
+          </div></div>
+          <p class="small muted" id="ai-note">The AI runs inside your browser, free. It downloads once, so use Wi-Fi and a good laptop.</p></fieldset>
+          <fieldset><legend>Level</legend><div class="chips" id="set-level"></div><p class="small muted" id="level-note"></p></fieldset>
+          <label class="field">Length<select id="set-rounds"><option value="2">2 rounds, about 20 minutes</option><option value="3" selected>3 rounds, about 30 minutes</option><option value="5">5 rounds, about 50 minutes</option></select></label>
+          <label class="field">Agenda (optional)<input type="text" id="set-agenda" maxlength="200" autocomplete="off"></label>
+        </section>
+      </div>
+      <div class="start"><p>Your device runs the room. Chair it yourself or hand it to the AI.</p><button type="submit"><span>Open the room</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24M17 1l7 7-7 7"/></svg></button></div>
+    </form>
+
+    <div class="part two">
+      <section class="stack"><h2>leaderboard.</h2><div class="stack" id="board-home"></div></section>
+      <section class="stack" id="progress-home"></section>
+    </div>
+
+    <section class="part">
+      <details><summary><strong>Good to know</strong></summary><ul>
+        <li>The AI chair is optional. It is an open model (Qwen3) that runs in the chair's browser through WebLLM. It is small, so it can get facts and marks wrong, and it does not follow live news.</li>
+        <li>The AI reads what is typed or spoken into the site. It does not hear the room.</li>
+        <li>Online rooms connect the players' browsers to each other, so people in the same room can learn each other's internet address. Play with people you know.</li>
+        <li>If the chair closes the page, the room goes offline until they open it again and press Resume.</li>
+        <li>Some school or mobile networks block direct connections. If joining fails, try another Wi-Fi.</li>
+        <li>"Speak it" uses your browser's own voice typing, which may send the sound to the browser maker.</li>
+        <li>Scores are saved on the device only. Clearing browser data removes them.</li>
+      </ul></details>
+    </section>
+
+    <footer class="sitefoot">
+      <p class="mark">crisisroom.</p>
+      <div class="founders" id="founders"></div>
+      <p>A Model UN crisis simulator. Every crisis is invented for practice. Not run or endorsed by the United Nations or any organisation it simulates.</p>
+    </footer>
+  </section>
+
+  <section id="screen-lobby" hidden>
+    <div class="split narrowtop">
+      <div class="room big" id="lobby-room"></div>
+      <div class="card stack">
+        <div id="lobby-top" class="stack"></div>
+        <div id="lobby-ai" class="stack"></div>
+        <div id="lobby-seats"></div>
+        <div class="stack" id="lobby-chair">
+          <form class="row addrow" id="add-form">
+            <label class="field">Name<input type="text" id="add-name" maxlength="30" autocomplete="off" required></label>
+            <label class="field">Country<input type="text" id="add-country" maxlength="40" autocomplete="off"></label>
+            <button type="submit">Add</button>
+          </form>
+          <p class="small muted" id="lobby-note"></p>
+          <button type="button" class="primary" id="lobby-start" data-act="begin">Start the crisis</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-live" hidden data-show="room">
+    <div class="split">
+      <div class="col stack">
+        <div data-tab="room" class="stack">
+          <article class="card bulletin" id="bulletin"></article>
+          <div id="twist"></div>
+          <div id="news-next"></div>
+          <div class="stagebar" id="stage-bar"></div>
+          <div class="room" id="live-room"></div>
+          <div class="worldmap" id="live-map" hidden></div>
+          <div id="map-key" hidden></div>
+        </div>
+        <div data-tab="impact" class="stack">
+          <div class="gauges card" id="gauges"></div>
+          <div class="card stack" id="timeline"></div>
+        </div>
+      </div>
+      <div class="col stack">
+        <div data-tab="floor" class="stack">
+          <div class="card stack" id="floor"></div>
+        </div>
+        <div data-tab="directives" class="stack">
+          <div class="card stack" id="desk-top"></div>
+          <div class="card composer stack" id="composer">
+            <div class="tabs" id="ctabs" role="group" aria-label="What to write"></div>
+            <form class="pane" id="pane-speech">
+              <label class="field from">Who is speaking<select id="speech-seat"></select></label>
+              <label class="field"><span id="speech-label">Your speech</span><textarea id="f-speech" maxlength="2000"></textarea></label>
+              <div class="starters row" id="starters"></div>
+              <div class="row"><button type="submit" class="primary" id="speech-send">Deliver speech</button><button type="button" data-act="mic" data-for="f-speech" aria-pressed="false">Speak it</button></div>
+            </form>
+            <form class="pane" id="pane-paper" hidden>
+              <label class="field from">From<select id="paper-seat"></select></label>
+              <label class="field">Title<input type="text" id="f-title" maxlength="80" autocomplete="off"></label>
+              <label class="field">What happens, who does it, how and by when<textarea id="f-paper" maxlength="3000" rows="5"></textarea></label>
+              <div class="row"><label class="filebtn">Add a photo of your paper<input type="file" id="f-photo" accept="image/*"></label><button type="button" data-act="mic" data-for="f-paper" aria-pressed="false">Speak it</button></div>
+              <div id="photo-state"></div>
+              <div class="row"><button type="submit" class="primary">Table the directive</button></div>
+            </form>
+            <form class="pane" id="pane-note" hidden>
+              <label class="field">Only the chair sees this<textarea id="f-note" maxlength="1200"></textarea></label>
+              <div class="row"><button type="submit" class="primary">Send privately</button><button type="button" data-act="mic" data-for="f-note" aria-pressed="false">Speak it</button></div>
+            </form>
+            <form class="pane" id="pane-jot" hidden>
+              <label class="field from">About<select id="jot-seat"></select></label>
+              <label class="field">What you noticed (only you see this)<textarea id="f-jot" maxlength="600"></textarea></label>
+            </form>
+          </div>
+          <div class="card stack" id="papers"></div>
+          <div class="card stack" id="notes-card" hidden><div class="stack" id="notes"></div></div>
+        </div>
+        <div data-tab="floor" class="stack">
+          <div class="card stack"><h3>Record of debate</h3><ol class="record" id="record"></ol></div>
+        </div>
+      </div>
+    </div>
+    <div class="dock">
+      <nav class="tabbar" id="tabbar" aria-label="Sections">
+        <button type="button" data-act="tab" data-t="room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v9H4zM8 20h8M12 15v5"/></svg>News</button>
+        <button type="button" data-act="tab" data-t="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg>Floor</button>
+        <button type="button" data-act="tab" data-t="directives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Desk</button>
+        <button type="button" data-act="tab" data-t="impact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Meters</button>
+      </nav>
+    </div>
+  </section>
+
+  <section id="screen-marking" hidden><div class="narrow stack" id="marking"></div></section>
+  <section id="screen-results" hidden><div class="narrow stack" id="results"></div></section>
+</main>
+
+<div id="toast" role="status" hidden></div>
+<noscript><p style="padding:24px">CrisisRoom needs JavaScript turned on.</p></noscript>
+<script src="js/peerjs.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/look.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/pilot.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
