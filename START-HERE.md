@@ -49,5 +49,5 @@ Upload the new file with the same name in the same folder, then press **Commit c
 
 ## Good to know
 
-- Scores and the leaderboard are saved in the browser on your own device, not online.
+- Your own scores are saved in the browser on your own device, not online.
 - The devices connect to each other through the free PeerJS service, so play with people you know.
