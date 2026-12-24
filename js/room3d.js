@@ -119,10 +119,12 @@ export function createRoom(options) {
     const air = dark ? 0x161616 : 0xe6e6e6;
     scene.background = new THREE.Color(air); scene.fog = new THREE.Fog(air, 14, 30);
     gl.toneMappingExposure = dark ? 1.15 : 1.02;
-    shell.add(new THREE.HemisphereLight(0xffffff, dark ? 0x222222 : 0xbcbcbc, dark ? 0.75 : 1.65));
+    st.sky = new THREE.HemisphereLight(0xffffff, dark ? 0x222222 : 0xbcbcbc, dark ? 0.75 : 1.65); st.skyFull = st.sky.intensity; shell.add(st.sky);
+    /* a beam for whoever has the floor, and a red light for bad news */
+    st.beam = new THREE.SpotLight(0xfff3e6, 0, 18, 0.3, 0.7); st.siren = new THREE.PointLight(HOT, 0, 22, 1.4); st.siren.position.set(0, 4.6, -3); shell.add(st.beam, st.beam.target, st.siren);
     const sun = new THREE.DirectionalLight(0xffffff, dark ? 1.5 : 2.1);
     sun.position.set(-5, 9, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 6; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 26 }); shell.add(sun);
+    st.sun = sun; st.sunFull = sun.intensity; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 26 }); shell.add(sun);
     if (dark) { const spot = new THREE.SpotLight(0xffffff, 95, 16, 0.75, 0.8); spot.position.set(0, 7.5, 0); shell.add(spot, spot.target); }
     const floor = new THREE.Mesh(new THREE.CircleGeometry(24, 64), mats.floor); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; shell.add(floor);
     const carpet = new THREE.Mesh(new THREE.CircleGeometry(tableId === "long" ? 1 : 2.1, 64), dark ? mats.deep : mats.trim); carpet.rotation.x = -Math.PI / 2; carpet.position.y = 0.01; carpet.receiveShadow = true; shell.add(carpet);
@@ -141,12 +143,14 @@ export function createRoom(options) {
   }
 
   const bodyGeo = new THREE.LatheGeometry([[0, 0], [0.33, 0], [0.36, 0.16], [0.33, 0.44], [0.2, 0.62], [0.1, 0.68], [0, 0.69]].map((p) => new THREE.Vector2(p[0], p[1])), 28), headGeo = new THREE.SphereGeometry(0.2, 28, 20), chairGeo = new THREE.BoxGeometry(0.72, 0.95, 0.12);
+  const armGeo = new THREE.CapsuleGeometry(0.065, 0.62, 4, 12); armGeo.translate(0, 0.36, 0);
   function person(x, z, look, mat, label, id) {
     const g = new THREE.Group(), away = new THREE.Vector2(x - look[0], z - look[1]).normalize();
     const px = x + away.x * 0.92, pz = z + away.y * 0.92;
     g.position.set(px, 0, pz); g.rotation.y = Math.atan2(-away.x, -away.y); g.userData.id = id;
     const bust = new THREE.Group(); bust.position.y = 0.56;
     const body = new THREE.Mesh(bodyGeo, mat), head = new THREE.Mesh(headGeo, mat); body.scale.z = 0.72; head.position.y = 0.88; bust.add(body, head);
+    const arm = new THREE.Mesh(armGeo, mat); arm.position.set(-0.27, 0.42, 0.05); arm.rotation.z = 0.12; arm.scale.y = 0.001; bust.add(arm);
     const back = new THREE.Mesh(chairGeo, mats.chair); back.position.set(0, 0.86, -0.42);
     g.add(bust, back);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), mats.black), tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), mats.black);
@@ -159,7 +163,7 @@ export function createRoom(options) {
     plate.userData.id = id; card.add(plate); /* Delegates on the near side sit with their backs to us, so their name goes on the chair. */
     const near = away.y > 0.7, low = near ? 0.62 : 1.12;
     card.position.set(near ? px + away.x * 0.5 : x - away.x * 0.22, low, near ? pz + away.y * 0.5 : z - away.y * 0.22); people.add(card);
-    return { g, bust, card, low, tip, mat: [body, head], base: mat };
+    return { g, bust, arm, sway: x * 3.7 + z * 1.9, card, low, tip, mat: [body, head, arm], base: mat };
   }
   function buildPeople() {
     drop(people); people = new THREE.Group(); scene.add(people); st.bodies = {};
@@ -184,12 +188,20 @@ export function createRoom(options) {
     const target = moving && st.bodies[moving] ? st.bodies[moving].g.position : null;
     const lx = target ? target.x * 0.24 : 0, lz = target ? target.z * 0.18 - 0.9 : -1;
     view.look.x += (lx - view.look.x) * (still ? 1 : 0.05); view.look.z += (lz - view.look.z) * (still ? 1 : 0.05); view.look.y = 1.25;
+    st.dim += ((target ? 1 : 0) - st.dim) * (still ? 1 : 0.06);
+    st.sky.intensity = st.skyFull * (1 - 0.5 * st.dim); st.sun.intensity = st.sunFull * (1 - 0.6 * st.dim); st.beam.intensity = 190 * st.dim;
+    if (target) { st.beam.position.set(target.x * 0.5, 7.2, target.z * 0.5 + 2.2); st.beam.target.position.set(target.x, 0.9, target.z); }
+    st.siren.intensity = now < st.alertUntil ? 70 * (0.5 + 0.5 * Math.sin(now / 150)) : 0;
     const a = drift * 0.35 + view.x * 0.3 + (target ? target.x * 0.02 : 0);
-    camera.position.set(Math.sin(a) * far, 5.9 + view.y * -0.8 + (wide < 1.1 ? 2 : 0), Math.cos(a) * far - 0.3); camera.lookAt(view.look);
+    camera.position.set(Math.sin(a) * far * (1 - 0.14 * st.dim), 5.9 - 0.7 * st.dim + view.y * -0.8 + (wide < 1.1 ? 2 : 0), Math.cos(a) * far * (1 - 0.14 * st.dim) - 0.3); camera.lookAt(view.look);
     for (const id in st.bodies) {
       const b = st.bodies[id], on = id === moving || (id === "chair" && st.busy), up = st.raised.has(id) ? 0.22 : on ? 0.16 : 0;
       b.bust.position.y += (0.56 + up + (on && !still ? Math.sin(now / 160) * 0.012 : 0) - b.bust.position.y) * (still ? 1 : 0.12);
       b.bust.rotation.x = on && !still ? Math.sin(now / 420) * 0.05 : 0;
+      const raised = st.raised.has(id); b.arm.scale.y += ((raised ? 1 : 0.001) - b.arm.scale.y) * (still ? 1 : 0.16); b.arm.visible = b.arm.scale.y > 0.02;
+      /* everyone breathes, and turns to whoever is speaking */
+      let face = 0; if (target && id !== moving) { const q = b.g.position; face = Math.atan2(target.x - q.x, target.z - q.z) - b.g.rotation.y; face = Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(face), Math.cos(face)))); }
+      b.bust.rotation.y += (face - b.bust.rotation.y) * (still ? 1 : 0.07); b.bust.rotation.z = still ? 0 : Math.sin(now / 1500 + b.sway) * 0.02;
       for (const m of b.mat) m.material = on ? mats.lit : b.base;
       b.tip.material = on ? mats.lit : mats.black;
       b.card.quaternion.copy(camera.quaternion); b.card.position.y += (b.low + (st.raised.has(id) ? 0.35 : 0) - b.card.position.y) * (still ? 1 : 0.12);
@@ -215,7 +227,7 @@ export function createRoom(options) {
     for (const hit of people ? ray.intersectObject(people, true) : []) { let o = hit.object; while (o && !o.userData.id) o = o.parent; if (o && options.onSeat) { options.onSeat(o.userData.id); return; } }
   });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (options.onLost) options.onLost(); });
-  st.raised = new Set(); st.bodies = {};
+  st.raised = new Set(); st.bodies = {}; st.dim = 0; st.alertUntil = 0;
   raf = requestAnimationFrame(frame);
 
   return {
@@ -228,6 +240,7 @@ export function createRoom(options) {
       st.active = state.active; st.busy = !!state.busy; st.raised = new Set(state.raised || []);
       wake();
     },
+    alert() { st.alertUntil = performance.now() + 3800; if (still) st.alertUntil = 0; },
     redraw() { st.room = ""; },
     stop() { cancelAnimationFrame(raf); drop(shell); drop(people); gl.dispose(); canvas.remove(); }
   };

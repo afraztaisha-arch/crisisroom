@@ -41,7 +41,7 @@ async function loadRoom() {
   if (stage3d.loading || stage3d.room || stage3d.failed) return;
   stage3d.loading = true;
   try {
-    const m = await import(new URL("js/room3d.js", document.baseURI).href);
+    const m = await import(new URL("js/room3d.js?v=3", document.baseURI).href);
     stage3d.room = m.createRoom({ onSeat: () => {}, onLost: () => { stage3d.failed = true; stage3d.room.stop(); stage3d.room = null; document.querySelectorAll(".is3d").forEach((e) => { e.classList.remove("is3d"); e._html = null; }); schedule(); } });
   } catch (e) { stage3d.failed = true; console.warn("The room is drawn flat:", e && e.message); }
   stage3d.loading = false; schedule();

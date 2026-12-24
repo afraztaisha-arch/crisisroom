@@ -11,7 +11,7 @@ const str = (v, max) => String(v == null ? "" : v).slice(0, max).trim();
 let role = null;          /* "chair" or "delegate" */
 let G = null;             /* the whole session, chair only */
 let V = null;             /* what the chair sends a delegate */
-const ui = { tab: "room", ctab: "speech", view: "room", pick: {}, zoom: {}, mode: "short", linkText: "", linkOk: false };
+const ui = { tab: "room", side: "floor", step: 1, mark: 0, adjust: false, meters: null, view: "room", pick: {}, zoom: {}, mode: "short", linkText: "", linkOk: false };
 const S = () => (role === "chair" ? G : V);
 
 /* ============ drawing is batched ============ */
@@ -89,7 +89,7 @@ function fromChair(m) {
   if (m.t === "no") { const why = str(m.why, 200); leave(true); toast(why); return; }
   if (m.t === "moved") { leave(true); toast("Your seat was opened in another window."); return; }
   if (m.t === "nofloor") { const box = $("f-speech"), text = str(m.text, 2000); if (!box.value.includes(text)) box.value = text + (box.value ? "\n" + box.value : ""); toast("That speech was not delivered. Raise your hand and wait for the chair to give you the floor."); return; }
-  if (m.t === "closed") { leave(true); toast("The chair closed the file. That crisis is gone."); return; }
+  if (m.t === "closed") { leave(true); toast("The chair ended the session."); return; }
   if (m.t === "view" && m.v) {
     const old = V; V = tidy(m.v, "", "");
     if (V.speaking) V.speaking.endsAt = Date.now() + V.speaking.left;
@@ -162,6 +162,7 @@ function setGauge(id, by) { G.gauges[id] = clamp(G.gauges[id] + by, 0, 100); }
 
 function newSession(cfg) {
   const c = cfg.crisis, rounds = Math.min(cfg.rounds, c.rounds.length + 1);
+  ui.step = 1;
   G = {
     v: 1, code: newCode(), mode: cfg.mode, status: "lobby", committee: cfg.committee, level: cfg.level, rounds, agenda: cfg.agenda,
     crisis: c, round: 0, phase: "brief", gauges: Object.fromEntries(c.gauges.map((g) => [g.id, 55])), start: {}, places: c.places.map((p) => Object.assign({}, p)),
@@ -191,20 +192,20 @@ function release() {
   for (const s of G.seats) s.hand = false;
   log("chair", "", text); play("news"); ui.tab = "room"; changed();
 }
-function openDebate() { ui.tab = matchMedia("(max-width:899px)").matches ? "directives" : ui.tab; G.phase = "debate"; G.debateEnds = Date.now() + LEVELS[G.level].minutes * 60000; log("chair", "", "Debate is open."); play("gavel"); changed(); }
+function openDebate() { ui.tab = ui.side = "floor"; G.phase = "debate"; G.debateEnds = Date.now() + LEVELS[G.level].minutes * 60000; log("chair", "", "Debate is open."); play("gavel"); changed(); }
 /* Only the delegate the chair called on may speak. Five extra seconds let a speech sent on the bell arrive. */
 const GRACE = 5000;
 let lastFloor = null;   /* { seat, until } */
 const hasFloor = (id) => !!(G.speaking && G.speaking.seat === id) || !!(lastFloor && lastFloor.seat === id && Date.now() < lastFloor.until);
 function endFloor() { if (G.speaking) lastFloor = { seat: G.speaking.seat, until: Date.now() + GRACE }; G.speaking = null; }
-function giveFloor(s) { endFloor(); const secs = LEVELS[G.level].speech; G.speaking = { seat: s.id, secs, endsAt: Date.now() + secs * 1000 }; s.hand = false; play("gavel"); changed(); }
+function giveFloor(s) { endFloor(); const secs = LEVELS[G.level].speech; G.speaking = { seat: s.id, secs, endsAt: Date.now() + secs * 1000 }; s.hand = false; if (G.mode === "screen") $("speech-seat").value = s.id; play("gavel"); changed(); }
 function voteOpen(d) { d.status = "voting"; d.votes = {}; d.votingAt = Date.now(); play("vote"); changed(); }
 function voteClose(d) { d.status = tally(d).passed ? "passed" : "failed"; log("system", d.seat, "\u201c" + d.title + "\u201d " + d.status); play("gavel"); changed(); }
 function applyOutcome(d, gauge, by, consequence) {
   const word = by > 8 ? "It worked." : by > 0 ? "It partly worked." : "It backfired.";
   d.outcome = word + (consequence ? " " + consequence : ""); setGauge(gauge, by); log("effect", d.seat, "\u201c" + d.title + "\u201d: " + word.toLowerCase() + (consequence ? " " + consequence : ""), { gauge, by }); changed();
 }
-function finishDebate() { G.status = "marking"; G.speaking = null; G.debateEnds = 0; G.queue = []; for (const s of G.seats) s.hand = false; for (const d of G.directives) if (d.status === "voting") d.status = tally(d).passed ? "passed" : "failed"; play("end"); changed(); window.scrollTo(0, 0); }
+function finishDebate() { G.status = "marking"; ui.mark = 0; G.speaking = null; G.debateEnds = 0; G.queue = []; for (const s of G.seats) s.hand = false; for (const d of G.directives) if (d.status === "voting") d.status = tally(d).passed ? "passed" : "failed"; play("end"); changed(); window.scrollTo(0, 0); }
 
 /* A blank line counts as 1, "not shown". On one screen nobody can send private notes, so a blank there is left out. */
 const total = (marks, mode) => {
@@ -224,7 +225,7 @@ function publish() {
   keep("cr-played", [...new Set(load("cr-played", []).concat(G.crisis.id))]);
   changed(); window.scrollTo(0, 0);
 }
-function closeFile() {
+function closeFile() { ui.step = 1;
   for (const c of conns.keys()) try { c.send({ t: "closed" }); } catch (e) { /* gone already */ }
   keep("cr-game", null); G = null; role = null;
   setTimeout(hangUp, 400); schedule(); window.scrollTo(0, 0);
@@ -262,7 +263,6 @@ function save() {
   if (!G) return;
   if (!keep("cr-game", G)) keep("cr-game", Object.assign({}, G, { directives: G.directives.map((d) => Object.assign({}, d, { photo: "" })) }));
 }
-let shownRound = "";
 function changed() { save(); broadcast(); schedule(); }
 
 /* sounds for the delegates follow what arrives */
@@ -300,19 +300,21 @@ function render() {
   else if (screen === "live") renderLive();
   else if (screen === "marking") renderMarking();
   else renderResults();
+  effects();
 }
 function renderHeader(screen) {
   const s = S();
   let out = "";
   if (s && screen !== "home") {
-    if (s.crisis && screen !== "lobby") out += '<span class="ttl">' + esc(s.crisis.title) + "</span><span>Round " + s.round + " of " + s.rounds + '</span><span class="timer" id="timer"></span>';
+    if (s.crisis && screen !== "lobby") out += '<span class="ttl">' + esc(s.crisis.title) + "</span><span>Round " + s.round + " of " + s.rounds + '</span>' + (s.speaking && screen === "live" ? '<span class="nowtalking">' + esc(nameOf(s.speaking.seat)) + " is speaking</span>" : "") + '<span class="timer" id="timer"></span>';
     if (s.mode === "online") out += "<span>Code " + esc(s.code) + "</span><span class=\"link-state " + (ui.linkOk ? "ok" : "") + '">' + esc(ui.linkText) + "</span>";
   }
   if (s && screen !== "home" && s.busy) out += '<span class="thinking" role="status">' + esc(s.busy) + "</span>";
   setHTML($("hd-info"), out);
   $("hd-leave").hidden = !role;
-  setText($("hd-leave"), role === "chair" ? "Close the file" : "Leave");
-  setText($("hd-sound"), soundOn ? "Sound on" : "Sound off");
+  setText($("hd-leave"), role === "chair" ? "End session" : "Leave session");
+  setText($("hd-sound"), soundOn ? "Sound: on" : "Sound: off"); $("hd-sound").setAttribute("aria-pressed", String(soundOn));
+  $("hd-full").hidden = !document.documentElement.requestFullscreen; setText($("hd-full"), document.fullscreenElement ? "Exit full screen" : "Full screen");
   tickClock();
 }
 function tickClock() {
@@ -331,12 +333,24 @@ function tickClock() {
 
 function renderHome() {
   const board = load("cr-board", []), history = load("cr-history", []);
+  $("board-wrap").hidden = !board.length;
   setHTML($("board-home"), boardHTML(board));
   setHTML($("progress-home"), history.length ? "<h2>your progress.</h2>" + graphHTML(history) : "");
   const resume = load("cr-game", null);
   setHTML($("resume"), resume && resume.v === 1 ? '<div class="notice"><span>A session is still open: <strong>' + esc(resume.crisis.title) + '</strong>.</span><span class="row"><button type="button" class="primary" data-act="resume">Resume</button><button type="button" data-act="discard">Delete it</button></span></div>' : "");
-  alignArt(); preview();
+  alignArt(); showStep();
 }
+/* setting up, one step at a time */
+function showStep() {
+  document.querySelectorAll("#setup .step").forEach((x) => { x.hidden = Number(x.dataset.step) !== ui.step; });
+  document.querySelectorAll("#steps button").forEach((b) => { if (Number(b.dataset.n) === ui.step) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+  $("step-back").hidden = ui.step === 1; $("step-next").hidden = ui.step === 3; $("open-room").hidden = ui.step !== 3;
+  const val = (n) => document.querySelector('input[name="' + n + '"]:checked').value, picked = val("crisis"), c = chosenCommittee(), known = CRISES.find((x) => x.id === picked);
+  $("own").hidden = picked !== "own";
+  setText($("setup-sum"), [c.id === "custom" ? str($("custom-name").value, 80) || "Your committee" : c.name, known ? known.title : { surprise: "Surprise crisis", ai: "New AI crisis", own: str($("own-title").value, 80) || "Your own crisis" }[picked], val("mode") === "online" ? "Online" : "One screen", $("set-rounds").value + " rounds"].join(" \u00b7 "));
+  if (ui.step === 1) preview();
+}
+function goStep(n) { ui.step = clamp(n, 1, 3); showStep(); $("setup").scrollIntoView({ block: "start" }); }
 function preview() {
   const c = chosenCommittee();
   $("custom-wrap").hidden = c.id !== "custom";
@@ -374,16 +388,21 @@ function roomState(s) {
 /* ---------- the live session ---------- */
 function renderLive() {
   const s = S(), chair = role === "chair", me = s.me && seatById(s.me), debate = s.phase === "debate", b = s.bulletins[s.bulletins.length - 1];
+  if (["floor", "papers", "notes"].includes(ui.tab)) ui.side = ui.tab;
   $("screen-live").dataset.show = ui.tab;
+  $("screen-live").dataset.side = ui.side;
   $("screen-live").dataset.role = role;
-  document.querySelectorAll("#tabbar button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.t === ui.tab)));
-  if (shownRound !== s.code + s.round) { shownRound = s.code + s.round; ui.ctab = "speech"; }
+  const waiting = { papers: s.directives.filter((d) => (chair ? d.status === "tabled" || (d.status === "passed" && !d.outcome) : d.status === "voting" && !d.mine)).length, notes: chair ? s.notes.filter((n) => !n.reply).length : 0 };
+  const badge = (t) => (waiting[t] ? '<span class="count">' + waiting[t] + "</span>" : "");
+  setHTML($("sidetabs"), [["floor", "Floor"], ["papers", "Directives"], ["notes", "Notes"]].map(([t, name]) => '<button type="button" data-act="tab" data-t="' + t + '" data-k="st-' + t + '" aria-pressed="' + (ui.side === t) + '">' + name + badge(t) + "</button>").join(""));
+  document.querySelectorAll("#tabbar button").forEach((x) => { x.setAttribute("aria-pressed", String(x.dataset.t === ui.tab)); let dot = x.querySelector(".dot"); if (waiting[x.dataset.t] && !dot) { dot = document.createElement("i"); dot.className = "dot"; x.appendChild(dot); } else if (!waiting[x.dataset.t] && dot) dot.remove(); });
 
   setHTML($("bulletin"), '<div class="band-row"><span>Round ' + s.round + " bulletin, " + esc(s.crisis.place || s.committee.name) + '</span><span>Invented for practice</span></div><div class="body"><h3>' + esc(s.crisis.title) + "</h3><p>" + esc(b.text) + "</p>" + (b.rumour ? '<p class="pinned">Unconfirmed: ' + esc(b.rumour) + "</p>" : "") + (s.agenda ? '<p class="small muted">Agenda: ' + esc(s.agenda) + "</p>" : "") + '<div class="row"><button type="button" class="plain" data-act="read" data-k="read">Read aloud</button></div></div>');
   setHTML($("twist"), s.log.filter((e) => e.round === s.round && e.kind === "twist").map((e) => '<div class="notice bad"><span><strong>Twist.</strong> ' + esc(e.text) + "</span></div>").join(""));
 
-  /* on a phone the chair should not have to hunt for the next step */
-  setHTML($("news-next"), chair && !debate ? '<div class="row phoneonly"><button type="button" class="primary wide" data-act="open-debate" data-k="open-news">Open debate</button></div>' : "");
+  /* a vote is the one thing nobody should miss */
+  const open = !chair && s.directives.find((d) => d.status === "voting");
+  setHTML($("votebar"), open ? '<div class="votecard stack"><h3>Vote now: ' + esc(open.title) + "</h3>" + (open.text ? '<p class="pre">' + esc(open.text) + "</p>" : "") + voteButtons(open) + "</div>" : "");
 
   /* room or map */
   const hasMap = s.places.length > 0;
@@ -397,15 +416,25 @@ function renderLive() {
   }
 
   /* meters and the story so far */
-  setHTML($("gauges"), s.crisis.gauges.map((g) => { const v = s.gauges[g.id]; return '<div class="gauge' + (v <= 25 ? " low" : "") + '"><div class="n"><span>' + esc(g.name) + '</span><span class="v">' + v + '</span></div><div class="bar"><i style="width:' + v + '%"></i></div><p class="small muted">' + esc(g.meaning) + "</p>" + (chair ? '<div class="row"><button type="button" class="plain" data-act="nudge" data-g="' + g.id + '" data-by="-5" data-k="n-' + g.id + '" aria-label="Lower ' + esc(g.name) + '">\u2212 5</button><button type="button" class="plain" data-act="nudge" data-g="' + g.id + '" data-by="5" data-k="p-' + g.id + '" aria-label="Raise ' + esc(g.name) + '">+ 5</button></div>' : "") + "</div>"; }).join(""));
+  const old = ui.meters && ui.meters.code === s.code ? ui.meters.values : null;
+  setHTML($("gauges"), s.crisis.gauges.map((g) => { const v = s.gauges[g.id]; return '<div class="gauge' + (v <= 25 ? " low" : "") + '" data-g="' + g.id + '"><div class="n"><span>' + esc(g.name) + '</span><span class="v">' + v + '</span></div><div class="bar"><i style="width:' + v + '%"></i></div><p class="small muted">' + esc(g.meaning) + "</p>" + (chair && ui.adjust ? '<div class="row"><button type="button" class="plain" data-act="nudge" data-g="' + g.id + '" data-by="-5" data-k="n-' + g.id + '" aria-label="Lower ' + esc(g.name) + '">\u2212 5</button><button type="button" class="plain" data-act="nudge" data-g="' + g.id + '" data-by="5" data-k="p-' + g.id + '" aria-label="Raise ' + esc(g.name) + '">+ 5</button></div>' : "") + "</div>"; }).join(""));
+  if (old) for (const g of s.crisis.gauges) {
+    const by = s.gauges[g.id] - old[g.id], el = by && $("gauges").querySelector('[data-g="' + CSS.escape(g.id) + '"]');
+    if (!el) continue;
+    el.classList.add(by > 0 ? "up" : "down"); el.dataset.by = (by > 0 ? "+" : "\u2212") + Math.abs(by);
+    const bar = el.querySelector(".bar i"); bar.style.width = old[g.id] + "%"; void bar.offsetWidth; bar.style.width = s.gauges[g.id] + "%";
+    setTimeout(() => el.classList.remove("up", "down"), 2600);
+  }
+  ui.meters = { code: s.code, values: Object.assign({}, s.gauges) };
+  setHTML($("adjust"), chair ? '<button type="button" class="link small" data-act="adjust" data-k="adjust">' + (ui.adjust ? "Done adjusting" : "Adjust meters") + "</button>" : "");
   const moves = s.log.filter((e) => e.kind === "effect" || e.kind === "system" || e.kind === "twist").slice().reverse();
-  setHTML($("timeline"), "<h3>Who did what</h3>" + (moves.length ? '<ol class="moves">' + moves.map((e) => '<li class="' + (e.kind === "effect" ? "result" : "") + '"><strong class="tagwho">R' + e.round + " " + esc(e.seat ? nameOf(e.seat) : "Events") + "</strong><span>" + esc(e.text) + "</span>" + chip(s, e) + "</li>").join("") + "</ol>" : '<p class="muted">Papers, results and twists are listed here.</p>'));
+  setHTML($("timeline"), (moves.length ? '<ol class="moves">' + moves.map((e) => '<li class="' + (e.kind === "effect" ? "result" : "") + '"><strong class="tagwho">R' + e.round + " " + esc(e.seat ? nameOf(e.seat) : "Events") + "</strong><span>" + esc(e.text) + "</span>" + chip(s, e) + "</li>").join("") + "</ol>" : '<p class="muted">Papers, results and twists are listed here.</p>'));
 
   /* floor */
   const sp = s.speaking, hands = s.seats.filter((x) => x.hand);
-  let floor = sp ? '<div class="speaker"><div class="who"><strong>' + esc(nameOf(sp.seat)) + '</strong><span>has the floor</span><span class="timer" id="speech-clock">' + clock(sp.endsAt - Date.now()) + "</span></div>" + (chair ? '<div class="row"><button type="button" data-act="end-speech" data-k="end-speech">End speech</button></div>' : "") + "</div>" : "";
+  let floor = sp ? '<div class="speaker"><div class="who"><strong>' + esc(nameOf(sp.seat)) + '</strong><span>has the floor</span><span class="wave" aria-hidden="true"><b></b><b></b><b></b><b></b></span><span class="timer" id="speech-clock">' + clock(sp.endsAt - Date.now()) + "</span></div>" + (chair ? '<div class="row"><button type="button" data-act="end-speech" data-k="end-speech">End speech</button></div>' : "") + "</div>" : "";
   if (chair) floor += "<h3>Give the floor</h3>" + (!debate ? '<p class="muted">Open debate first.</p>' : '<div class="row">' + s.seats.slice().sort((a, b) => b.hand - a.hand).map((x) => '<button type="button" class="' + (x.hand ? "danger" : "plain") + '" data-act="floor" data-id="' + x.id + '" data-k="f-' + x.id + '">' + esc(x.country) + (x.hand ? " (hand up)" : "") + " \u00b7 " + s.log.filter((e) => e.kind === "speech" && e.seat === x.id).length + "</button>").join("") + '</div><p class="small muted">The number is how many speeches have been recorded.</p>');
-  else if (me) floor += '<div class="row">' + (debate ? '<button type="button" class="' + (me.hand ? "danger" : "primary") + '" data-act="hand" data-k="hand">' + (me.hand ? "Lower your hand" : "Raise your hand") + "</button>" : '<span class="muted">The chair is about to open debate.</span>') + (hands.length ? '<span class="small muted">Hands up: ' + hands.map((x) => esc(x.country)).join(", ") + "</span>" : "") + "</div>";
+  else if (me) floor += '<div class="row">' + (debate && s.speaking && s.speaking.seat === s.me ? "" : debate ? '<button type="button" class="' + (me.hand ? "danger" : "primary") + '" data-act="hand" data-k="hand">' + (me.hand ? "Lower your hand" : "Raise your hand") + "</button>" : '<span class="muted">The chair is about to open debate.</span>') + (hands.length ? '<span class="small muted">Hands up: ' + hands.map((x) => esc(x.country)).join(", ") + "</span>" : "") + "</div>";
   setHTML($("floor"), floor);
   const said = s.log.filter((e) => e.kind === "speech" || e.kind === "chair").slice().reverse();
   setHTML($("record"), said.map((e) => '<li class="' + (e.kind === "chair" ? "chair" : "") + '"><span class="who">' + esc(e.seat ? nameOf(e.seat) : "Chair") + ", round " + e.round + "</span>" + esc(e.text) + "</li>").join(""));
@@ -414,6 +443,7 @@ function renderLive() {
   renderPapers(s, chair, debate);
   renderNotes(s, chair);
 }
+const voteButtons = (d) => '<div class="row">' + ["yes", "no", "abstain"].map((v) => '<button type="button" data-act="vote" data-id="' + d.id + '" data-v="' + v + '" data-k="' + v + d.id + '" aria-pressed="' + (d.mine === v) + '">' + (v === "yes" ? "For" : v === "no" ? "Against" : "Abstain") + "</button>").join("") + "</div>";
 const chip = (s, e) => { const g = e.gauge && s.crisis.gauges.find((x) => x.id === e.gauge); return g ? '<span class="chip ' + (e.by > 0 ? "up" : "down") + '">' + esc(g.name) + " " + (e.by > 0 ? "+" : "\u2212") + Math.abs(e.by) + "</span>" : ""; };
 
 function renderDesk(s, chair, me, debate) {
@@ -426,24 +456,21 @@ function renderDesk(s, chair, me, debate) {
       const ask = c.ask && c.ask.length ? [c.ask[(s.round - 1) % c.ask.length], c.ask[s.round % c.ask.length]] : [];
       if (ask.length) top += '<div class="pinned"><span><strong>Ask the room:</strong> ' + ask.map(esc).join(" ") + "</span></div>";
       if (c.rumour && s.level !== "beginner") top += '<details data-d="truth"><summary>About the unconfirmed report (only you see this)</summary><p>' + esc(s.level === "expert" ? "It is false. " + c.rumour.truth : "It is not confirmed. Reward delegates who ask for evidence before acting on it.") + "</p></details>";
-      top += '<div class="row"><button type="button" data-act="twist" data-k="twist">Throw a twist</button><button type="button" class="primary" data-act="' + (last ? "finish" : "next") + '" data-k="next">' + (last ? "End and mark delegates" : "Next round") + "</button></div>";
+      top += '<div class="row"><button type="button" class="' + (s.speaking ? "plain" : "primary") + '" data-act="' + (last ? "finish" : "next") + '" data-k="next">' + (last ? "End and mark delegates" : "Next round") + '</button><button type="button" class="plain" data-act="twist" data-k="twist">Throw a twist</button></div>';
       if (!last) top += '<p class="small muted">The next bulletin will show things getting <strong>' + tone + '</strong>, based on the meters. <button type="button" class="link" data-act="tone" data-k="tone">Make it ' + (tone === "better" ? "worse" : "better") + "</button></p>";
     }
   }
   if (chair && s.ai) top = aiStatusHTML() + '<div class="row between aibar"><span><strong>AI chair:</strong> ' + (s.ai.mode === "auto" ? (s.ai.paused ? "paused, you are in charge" : "running the room") : "helping you") + '</span><span class="row">' + (s.ai.mode === "auto" ? '<button type="button" class="plain" data-act="ai-pause" data-k="ai-pause">' + (s.ai.paused ? "Let the AI run" : "Pause AI") + "</button>" : debate ? '<button type="button" class="plain" data-act="ai-question" data-k="ai-q">Suggest a question</button>' : "") + "</span></div>" + top;
-  setHTML($("desk-top"), top);
-  const can = debate && (chair || !!me);
-  $("composer").hidden = !can;
-  if (!can) return;
-  const tabs = chair ? [["speech", s.mode === "screen" ? "Record a speech" : "Announce"]].concat(s.mode === "screen" ? [["paper", "Add a paper"], ["jot", "My notes"]] : [["jot", "My notes"]]) : [["speech", "Speech"], ["paper", "Directive"], ["note", "Note to chair"]];
-  if (!tabs.some((t) => t[0] === ui.ctab)) ui.ctab = "speech";
-  setHTML($("ctabs"), tabs.map((t) => '<button type="button" data-act="ctab" data-c="' + t[0] + '" data-k="c-' + t[0] + '" aria-pressed="' + (ui.ctab === t[0]) + '">' + t[1] + "</button>").join(""));
+  setHTML($("desk-top"), top); $("desk-top").hidden = !top;
+  const can = debate && (chair || !!me), writes = !chair || s.mode === "screen";
+  $("pane-speech").hidden = !can; $("write-paper").hidden = !can || !writes; $("pane-note").hidden = !can || chair; $("pane-jot").hidden = !chair;
+  setText($("write-paper-label"), chair ? "Add a directive" : "Write a directive");
+
   const announce = chair && s.mode === "online";
-  for (const n of ["speech", "paper", "note", "jot"]) $("pane-" + n).hidden = ui.ctab !== n;
   const needs = chair && s.mode === "screen";
   document.querySelectorAll(".from").forEach((l) => { l.hidden = !needs; const sel = l.querySelector("select"); setHTML(sel, s.seats.map((x) => '<option value="' + x.id + '">' + esc(x.country + " (" + x.name + ")") + "</option>").join("")); });
-  if (ui.ctab === "jot") document.querySelector("#pane-jot .from").hidden = false;
-  if (chair && ui.ctab === "jot") { const sel = $("jot-seat"); setHTML(sel, s.seats.map((x) => '<option value="' + x.id + '">' + esc(x.country + " (" + x.name + ")") + "</option>").join("")); const x = seatById(sel.value); if (x && document.activeElement !== $("f-jot")) $("f-jot").value = x.jot; }
+  document.querySelector("#pane-jot .from").hidden = false;
+  if (chair) { const sel = $("jot-seat"); setHTML(sel, s.seats.map((x) => '<option value="' + x.id + '">' + esc(x.country + " (" + x.name + ")") + "</option>").join("")); const x = seatById(sel.value); if (x && document.activeElement !== $("f-jot")) $("f-jot").value = x.jot; }
   const mayTalk = chair || !!(s.speaking && s.speaking.seat === s.me);
   setText($("speech-label"), announce ? "Say something to the whole room" : needs ? "What they said" : mayTalk ? "You have the floor. Your speech" : "Draft your speech, then raise your hand");
   setText($("speech-send"), announce ? "Announce" : needs ? "Record it" : mayTalk ? "Deliver speech" : "Wait for the floor");
@@ -471,28 +498,29 @@ function renderPapers(s, chair, debate) {
         const pick = ui.pick[d.id] || s.crisis.gauges[0].id;
         out += '<label class="field">What did it change?<select data-pick="' + d.id + '" data-k="pk-' + d.id + '">' + s.crisis.gauges.map((g) => '<option value="' + g.id + '"' + (g.id === pick ? " selected" : "") + ">" + esc(g.name) + '</option>').join("") + '</select></label><div class="row"><button type="button" class="primary" data-act="outcome" data-id="' + d.id + '" data-by="12" data-k="o1-' + d.id + '">It worked</button><button type="button" data-act="outcome" data-id="' + d.id + '" data-by="5" data-k="o2-' + d.id + '">Partly</button><button type="button" class="plain" data-act="outcome" data-id="' + d.id + '" data-by="-10" data-k="o3-' + d.id + '">Backfired</button></div>';
       }
-    } else if (d.status === "voting") out += '<div class="row">' + ["yes", "no", "abstain"].map((v) => '<button type="button" data-act="vote" data-id="' + d.id + '" data-v="' + v + '" data-k="' + v + d.id + '" aria-pressed="' + (d.mine === v) + '">' + (v === "yes" ? "For" : v === "no" ? "Against" : "Abstain") + "</button>").join("") + "</div>";
+    } else if (d.status === "voting") out += '<p class="small">Vote at the top of the page.</p>';
     return out + "</div>";
   }).join("") : '<p class="muted">No papers yet. ' + esc(RULES[s.committee.rule]) + "</p>"));
 }
 function renderNotes(s, chair) {
   const list = s.notes.slice().reverse();
-  $("notes-card").hidden = !list.length;
-  setHTML($("notes"), "<h3>" + (chair ? "Private notes to you" : "Your private notes") + "</h3>" + list.map((n) => '<div class="paper"><span class="small muted">' + esc(chair ? nameOf(n.seat) : "You") + ", round " + n.round + '</span><p class="pre">' + esc(n.text) + "</p>" + (n.reply ? '<p class="pinned">Chair: ' + esc(n.reply) + "</p>" : chair ? '<div class="row"><button type="button" data-act="reply" data-id="' + n.id + '" data-text="Approved. It is done quietly." data-k="r1-' + n.id + '">Approve</button><button type="button" data-act="reply" data-id="' + n.id + '" data-text="Not yet. Say who does it, how, with what, and by when." data-k="r2-' + n.id + '">Ask for detail</button><button type="button" class="plain" data-act="reply" data-id="' + n.id + '" data-text="Refused. Your powers do not stretch that far." data-k="r3-' + n.id + '">Refuse</button>' + (s.ai ? '<button type="button" data-act="ai-answer" data-id="' + n.id + '" data-k="r4-' + n.id + '">Let the AI answer</button>' : "") + "</div>" : '<p class="small muted">Waiting for the chair.</p>') + "</div>").join(""));
+  $("notes-card").hidden = !list.length && !(chair && s.mode === "online");
+  setHTML($("notes"), "<h3>" + (chair ? "Private notes to you" : "Your private notes") + "</h3>" + (list.length ? "" : '<p class="muted">Nothing yet.</p>') + list.map((n) => '<div class="paper"><span class="small muted">' + esc(chair ? nameOf(n.seat) : "You") + ", round " + n.round + '</span><p class="pre">' + esc(n.text) + "</p>" + (n.reply ? '<p class="pinned">Chair: ' + esc(n.reply) + "</p>" : chair ? '<div class="row"><button type="button" data-act="reply" data-id="' + n.id + '" data-text="Approved. It is done quietly." data-k="r1-' + n.id + '">Approve</button><button type="button" data-act="reply" data-id="' + n.id + '" data-text="Not yet. Say who does it, how, with what, and by when." data-k="r2-' + n.id + '">Ask for detail</button><button type="button" class="plain" data-act="reply" data-id="' + n.id + '" data-text="Refused. Your powers do not stretch that far." data-k="r3-' + n.id + '">Refuse</button>' + (s.ai ? '<button type="button" data-act="ai-answer" data-id="' + n.id + '" data-k="r4-' + n.id + '">Let the AI answer</button>' : "") + "</div>" : '<p class="small muted">Waiting for the chair.</p>') + "</div>").join(""));
 }
 
 /* ---------- marking ---------- */
 const many = (n, one, more) => n + " " + (n === 1 ? one : more || one + "s");
 function renderMarking() {
   if (role !== "chair") { setHTML($("marking"), '<div class="card stack"><h2>debate is closed.</h2><p>The chair is marking. Your feedback appears here.</p></div>'); return; }
-  const html = '<h2>mark the delegates.</h2><p class="muted">Tap 1 to 5 for each line. A line you leave blank counts as 1. 1 is not shown, 3 is solid, 5 is excellent.</p>' + (G.ai ? aiStatusHTML() + '<div class="pinned"><span>' + (G.busy ? esc(G.busy) : "The AI can draft these from what was recorded. Read them before you trust them: a small model can be wrong.") + '</span></div><div class="row">' + (G.busy ? "" : '<button type="button" data-act="ai-mark" data-k="ai-mark">Let the AI draft the marks</button>') + (G.ai.mode === "auto" ? '<button type="button" class="plain" data-act="ai-pause" data-k="ai-pause2">' + (G.ai.paused ? "Let the AI finish" : "Pause AI") + "</button>" : "") + "</div>" : "") + G.seats.map((s) => {
+  const at = (ui.mark = clamp(ui.mark, 0, G.seats.length - 1)), end = at === G.seats.length - 1;
+  const html = '<h2>mark the delegates.</h2><p class="muted">1 is not shown, 3 is solid, 5 is excellent. A blank line counts as 1.</p><div class="who-row" role="group" aria-label="Delegates">' + G.seats.map((s, i) => { const t = total(s.marks, G.mode); return '<button type="button" class="plain" data-act="mark-go" data-i="' + i + '" data-k="mg-' + i + '" aria-pressed="' + (i === at) + '">' + esc(s.country) + "<b>" + (t == null ? "\u2013" : t) + "</b></button>"; }).join("") + "</div>" + (G.ai ? aiStatusHTML() + '<div class="pinned"><span>' + (G.busy ? esc(G.busy) : "The AI can draft these from what was recorded. Read them before you trust them: a small model can be wrong.") + '</span></div><div class="row">' + (G.busy ? "" : '<button type="button" data-act="ai-mark" data-k="ai-mark">Let the AI draft the marks</button>') + (G.ai.mode === "auto" ? '<button type="button" class="plain" data-act="ai-pause" data-k="ai-pause2">' + (G.ai.paused ? "Let the AI finish" : "Pause AI") + "</button>" : "") + "</div>" : "") + G.seats.slice(at, at + 1).map((s) => {
     const speeches = G.log.filter((e) => e.kind === "speech" && e.seat === s.id), papers = G.directives.filter((d) => d.seat === s.id), notes = G.notes.filter((n) => n.seat === s.id), t = total(s.marks, G.mode);
-    return '<div class="card stack"><div class="row between"><h3>' + esc(s.country) + ' <span class="muted small">' + esc(s.name) + '</span></h3><b class="bigscore">' + (t == null ? "\u2013" : t) + "</b></div><p class=\"small muted\">" + many(speeches.length, "speech", "speeches") + ", " + many(papers.length, "directive") + " (" + papers.filter((d) => d.status === "passed").length + " passed), " + many(notes.length, "private note") + ".</p>" +
+    return '<div class="card stack"><div class="row between"><h3>' + esc(s.country) + ' <span class="muted small">' + esc(s.name) + ", " + (at + 1) + " of " + G.seats.length + '</span></h3><b class="bigscore">' + (t == null ? "\u2013" : t) + "</b></div><p class=\"small muted\">" + many(speeches.length, "speech", "speeches") + ", " + many(papers.length, "directive") + " (" + papers.filter((d) => d.status === "passed").length + " passed), " + many(notes.length, "private note") + ".</p>" +
       (s.jot ? '<p class="pinned">Your note: ' + esc(s.jot) + "</p>" : "") +
       (speeches.length || papers.length || notes.length ? '<details data-d="w-' + s.id + '"><summary>Read their work</summary>' + speeches.map((e) => '<p class="pre">Speech, round ' + e.round + ": " + esc(e.text) + "</p>").join("") + papers.map((d) => '<p class="pre">' + esc(d.title + " (" + d.status + "): " + d.text) + "</p>" + (d.photo ? '<img class="photo" alt="Their paper" src="' + esc(goodPhoto(d.photo)) + '">' : "")).join("") + notes.map((n) => '<p class="pre">Note: ' + esc(n.text) + "</p>").join("") + "</details>" : "") +
       RUBRIC.map((r) => '<div class="markrow"><div><strong>' + r.name + '</strong><span class="small muted">' + r.looks + '</span></div><div class="fives" role="group" aria-label="' + r.name + '">' + [1, 2, 3, 4, 5].map((n) => '<button type="button" class="plain" data-act="mark" data-id="' + s.id + '" data-r="' + r.id + '" data-n="' + n + '" data-k="m-' + s.id + r.id + n + '" aria-pressed="' + (s.marks[r.id] === n) + '">' + n + "</button>").join("") + "</div></div>").join("") +
       '<label class="field">Your own words to them (optional)<textarea maxlength="600" rows="3" data-comment="' + s.id + '" data-k="c-' + s.id + '"></textarea></label></div>';
-  }).join("") + '<div class="start"><p>Delegates see their own feedback as soon as you publish.</p><button type="button" data-act="publish" data-k="publish">Publish results</button></div>';
+  }).join("") + '<div class="marknav"><button type="button" class="plain" data-act="mark-go" data-i="' + (at - 1) + '" data-k="mk-back"' + (at ? "" : " disabled") + ">Back</button>" + (end ? "" : '<button type="button" class="primary" data-act="mark-go" data-i="' + (at + 1) + '" data-k="mk-next">Next: ' + esc(G.seats[at + 1].country) + "</button>") + "</div>" + (end ? '<div class="start"><p>Delegates see their own feedback as soon as you publish.</p><button type="button" data-act="publish" data-k="publish">Publish results</button></div>' : "");
   setHTML($("marking"), html);
   $("marking").querySelectorAll("textarea[data-comment]").forEach((t) => { const s = seatById(t.dataset.comment); if (s && t.value !== s.comment) t.value = s.comment; });
 }
@@ -519,7 +547,7 @@ function renderResults() {
   const table = chair ? Object.values(G.results.cards).filter((x) => x.total != null).sort((a, b) => b.total - a.total) : s.results.table;
   let out = '<h2>results.</h2><div class="chips"><button type="button" data-act="mode" data-m="short" data-k="m-short" aria-pressed="' + (ui.mode === "short") + '">Short feedback</button><button type="button" data-act="mode" data-m="detailed" data-k="m-detailed" aria-pressed="' + (ui.mode === "detailed") + '">Detailed feedback</button></div>';
   if (table.length) out += '<ol class="board">' + table.map((c, i) => "<li><b>" + (i + 1) + "</b><span><strong>" + esc(c.country) + '</strong><span class="small">' + esc(c.name) + (c.award ? " \u00b7 " + c.award : "") + '</span></span><b class="pts">' + c.total + "</b></li>").join("") + "</ol>";
-  if (chair) out += G.seats.map((x) => (G.results.cards[x.id] ? cardHTML(x.id, G.results.cards[x.id]) : "")).join("") + '<div class="start"><p>Closing the file deletes this crisis for good. Scores stay on your leaderboard.</p><button type="button" data-act="close">Close the file</button></div>';
+  if (chair) out += G.seats.slice().sort((a, b) => ((G.results.cards[b.id] || {}).total || 0) - ((G.results.cards[a.id] || {}).total || 0)).map((x) => (G.results.cards[x.id] ? cardHTML(x.id, G.results.cards[x.id]) : "")).join("") + '<div class="start"><p>Ending the session deletes this crisis. Scores stay on your leaderboard.</p><button type="button" data-act="close">End session</button></div>';
   else out += s.results.card ? cardHTML(s.me, s.results.card) + graphHTML(load("cr-history", [])) : '<p class="muted">You were not marked in this session.</p>';
   setHTML($("results"), out);
 }
@@ -541,12 +569,13 @@ const G_ = (id, name, meaning) => ({ id, name, meaning });
 
 function start(e) {
   e.preventDefault();
+  if (ui.step !== 3 && e.type === "submit") { goStep(ui.step + 1); return; }   /* Enter in a box moves on, it does not open the room */
   const picked = document.querySelector('input[name="crisis"]:checked').value;
   const who = document.querySelector('input[name="who"]:checked').value, size = document.querySelector('input[name="size"]:checked').value;
   if (picked === "ai" && !who) { toast("A new AI crisis needs the AI. Choose who chairs, or pick another crisis."); return; }
   let crisis;
   if (picked === "ai") crisis = pendingCrisis();
-  else if (picked === "own") { crisis = ownCrisis(); if (!crisis) { $("own").open = true; toast("Give your crisis a title and an opening update."); return; } }
+  else if (picked === "own") { crisis = ownCrisis(); if (!crisis) { goStep(2); toast("Give your crisis a title and an opening update."); return; } }
   else if (picked === "surprise") { const played = load("cr-played", []), fresh = CRISES.filter((c) => !played.includes(c.id)), pool = fresh.length ? fresh : CRISES; crisis = pool[Math.floor(Math.random() * pool.length)]; }
   else crisis = CRISES.find((c) => c.id === picked);
   if (load("cr-game", null) && !confirm("Starting a new session deletes the one still open. Continue?")) return;
@@ -557,8 +586,16 @@ function start(e) {
 
 const ACTIONS = {
   goto: (b) => $(b.dataset.to).scrollIntoView({ behavior: "smooth" }),
+  "to-join": () => { $("join").scrollIntoView({ behavior: calmMotion.matches ? "auto" : "smooth" }); $("join-code").focus({ preventScroll: true }); },
+  step: (b) => goStep(Number(b.dataset.n)),
+  "step-next": () => goStep(ui.step + 1),
+  "step-back": () => goStep(ui.step - 1),
+  "all-committees": (b) => { $("committees").classList.add("all"); b.hidden = true; },
+  adjust: () => { ui.adjust = !ui.adjust; schedule(); },
+  "mark-go": (b) => { ui.mark = Number(b.dataset.i); schedule(); window.scrollTo(0, 0); },
+  full: () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(schedule, () => toast("Full screen is not available here.")); },
   sound: () => { soundOn = !soundOn; keep("cr-sound", soundOn); schedule(); },
-  leave: () => { if (role === "chair" ? confirm("Close the file? This crisis is deleted for good and delegates are disconnected.") : confirm("Leave this session?")) leave(); },
+  leave: () => { if (role === "chair" ? confirm("End this session? The crisis is deleted for good and delegates are disconnected.") : confirm("Leave this session?")) leave(); },
   close: () => ACTIONS.leave(),
   resume: () => { const g = load("cr-game", null); if (!g) return; G = g; role = "chair"; G.busy = ""; if (G.ai) aiWake(); for (const s of G.seats) if (s.token) s.online = false; if (G.mode === "online") openRoom(); schedule(); },
   discard: () => { if (confirm("Delete the open session?")) { keep("cr-game", null); schedule(); } },
@@ -586,8 +623,7 @@ const ACTIONS = {
   nudge: (b) => { setGauge(b.dataset.g, Number(b.dataset.by)); changed(); },
   place: (b) => { const p = G.places[Number(b.dataset.i)], order = ["calm", "tense", "critical"]; p.state = order[(order.indexOf(p.state) + 1) % 3]; changed(); },
   view: (b) => { ui.view = b.dataset.v; schedule(); },
-  tab: (b) => { ui.tab = b.dataset.t; schedule(); window.scrollTo(0, 0); },
-  ctab: (b) => { ui.ctab = b.dataset.c; schedule(); },
+  tab: (b) => { ui.tab = b.dataset.t; schedule(); if (b.closest("#tabbar")) window.scrollTo(0, 0); },
   starter: (b) => { const t = $("f-speech"); t.value = (t.value ? t.value.trimEnd() + " " : "") + b.dataset.t + " "; t.focus(); },
   "vote-open": (b) => voteOpen(G.directives.find((x) => x.id === b.dataset.id)),
   "vote-close": (b) => voteClose(G.directives.find((x) => x.id === b.dataset.id)),
@@ -650,18 +686,27 @@ async function takePhoto(file) {
 }
 
 function wire() {
-  document.addEventListener("click", (e) => { wakeAudio(); const b = e.target.closest("[data-act]"); if (b && ACTIONS[b.dataset.act]) ACTIONS[b.dataset.act](b); });
+  document.addEventListener("click", (e) => { wakeAudio(); const b = e.target.closest("[data-act]"); if (b && ACTIONS[b.dataset.act]) ACTIONS[b.dataset.act](b); if (!e.target.closest("#menu") || (b && b.id !== "hd-sound")) $("menu").open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("menu").open = false; });
+  document.addEventListener("fullscreenchange", schedule);
+  document.addEventListener("visibilitychange", () => effects());
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.dataset.pick) { ui.pick[t.dataset.pick] = t.value; schedule(); }
-    else if (t.name === "committee") preview();
     else if (t.id === "jot-seat") { const s = seatById(t.value); $("f-jot").value = s ? s.jot : ""; }
     else if (t.id === "f-photo") takePhoto(t.files[0]);
     else if (t.name === "who") { $("ai-size").hidden = !t.value; const fresh = document.querySelector('input[name="crisis"][value="ai"]'), now = document.querySelector('input[name="crisis"]:checked'); if (t.value && now.value === "surprise") fresh.checked = true; else if (!t.value && now.value === "ai") document.querySelector('input[name="crisis"][value="surprise"]').checked = true; }
     else if (t.name === "level") setText($("level-note"), LEVELS[t.value].note);
+    else if (t.name === "crisis" && t.value === "ai" && !document.querySelector('input[name="who"]:checked').value) {
+      const helper = document.querySelector('input[name="who"][value="assist"]');
+      if (helper.disabled) { document.querySelector('input[name="crisis"][value="surprise"]').checked = true; toast("This device cannot run the AI. Pick another crisis."); }
+      else { helper.checked = true; $("ai-size").hidden = false; toast("The AI will help you chair. You can change that in Settings."); }
+    }
+    if (t.closest("#setup")) showStep();
   });
   document.addEventListener("input", (e) => {
     const t = e.target;
+    if (t.id === "own-title" || t.id === "custom-name") showStep();
     if (t.dataset.comment) { const s = seatById(t.dataset.comment); s.comment = t.value.slice(0, 600); save(); }
     else if (t.id === "f-jot") { const s = seatById($("jot-seat").value); if (s) { s.jot = t.value.slice(0, 600); save(); } }
   });
@@ -669,7 +714,7 @@ function wire() {
   $("join-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const code = $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, ""), name = str($("join-name").value, 30);
-    if (code.length !== 6 || !name) { toast("Type the 6-letter code and your name."); return; }
+    if (code.length !== 6 || !name) { toast("Type the 6-character code and your name."); return; }
     const old = load("cr-seat", null), token = old && old.code === code && old.name === name ? old.token : uid() + uid();
     keep("cr-seat", { code, name, token });
     wakeAudio(); joinRoom({ code, token, name, country: str($("join-country").value, 40) });
@@ -694,7 +739,7 @@ function wire() {
     if (!str(text, 10) && !photo) { toast("Write the paper or add a photo of it."); return; }
     if (role === "chair") addPaper($("paper-seat").value, title, text, photo);
     else if (!sendChair({ t: "act", a: "paper", title, text, photo })) return;
-    $("f-title").value = ""; $("f-paper").value = ""; clearPhoto(); toast("Directive tabled.");
+    $("f-title").value = ""; $("f-paper").value = ""; clearPhoto(); $("write-paper").open = false; toast("Directive tabled.");
   });
   $("pane-note").addEventListener("submit", (e) => {
     e.preventDefault(); stopDictation();
@@ -718,14 +763,14 @@ function wire() {
 }
 
 function build() {
-  $("committees").innerHTML = COMMITTEES.map((c, i) => '<label class="pick"><input type="radio" name="committee" value="' + c.id + '"' + (i === 0 ? " checked" : "") + '><span><span class="n">' + c.short + "</span><strong>" + c.name + "</strong></span></label>").join("");
+  $("committees").innerHTML = COMMITTEES.map((c, i) => '<label class="pick' + (["unsc", "disec", "nato", "who", "unhrc", "custom"].includes(c.id) ? "" : " more") + '"><input type="radio" name="committee" value="' + c.id + '"' + (i === 0 ? " checked" : "") + '><span><strong>' + c.name + "</strong>" + (c.short.replace(".", "") === c.name.toLowerCase() ? "" : '<span class="n">' + (c.id === "custom" ? "Name it yourself" : c.short.replace(".", "").toUpperCase()) + "</span>") + "</span></label>").join("");
   const played = load("cr-played", []);
   const pick = (value, head, sub, on) => '<label class="pick"><input type="radio" name="crisis" value="' + value + '"' + (on ? " checked" : "") + "><span><strong>" + head + '</strong><span class="small muted">' + sub + "</span></span></label>";
   $("crises").innerHTML = pick("surprise", "Surprise me", "A ready-made crisis nobody sees until you start", true) + pick("ai", "New crisis by the AI", "Written fresh for this session. Needs the AI chair or helper") + CRISES.map((c) => pick(c.id, c.title, c.type + " \u00b7 " + c.place + (played.includes(c.id) ? " \u00b7 played here" : ""))).join("") + pick("own", "Write your own", "Use your own title and updates below");
   $("set-level").innerHTML = Object.entries(LEVELS).map(([k, l]) => '<label><input type="radio" name="level" value="' + k + '"' + (k === "beginner" ? " checked" : "") + "><span>" + l.label + "</span></label>").join("");
   setText($("level-note"), LEVELS.beginner.note);
   $("founders").innerHTML = FOUNDERS.map((f) => "<div><strong>" + f[1] + "</strong><span>" + f[0] + "</span></div>").join("");
-  canRunAI().then((yes) => { if (yes) return; document.querySelectorAll('input[name="who"]').forEach((x) => { if (x.value) x.disabled = true; }); setText($("ai-note"), "This device cannot run the AI. Use a laptop or desktop with an up-to-date Chrome or Edge. You can still chair."); });
+  canRunAI().then((yes) => { if (yes) return; $("ai-size").hidden = true; document.querySelectorAll('input[name="who"]').forEach((x) => { if (x.value) x.disabled = true; }); setText($("ai-note"), "This device cannot run the AI. Use a laptop or desktop with an up-to-date Chrome or Edge. You can still chair."); $("ai-size").after($("ai-note")); });
   document.querySelectorAll('[data-act="mic"]').forEach((b) => { b.hidden = !Recognise; });
 }
 
@@ -737,4 +782,4 @@ try { back = JSON.parse(sessionStorage.getItem("cr-join")); } catch (e) { back =
 if (invited) { $("join-code").value = invited.toUpperCase().slice(0, 6); }
 if (back && back.code && back.token && (!invited || invited.toUpperCase() === back.code)) joinRoom(back);
 else render();
-if (invited && !role) setTimeout(() => $("join").scrollIntoView(), 100);
+if (invited && !role) setTimeout(() => { $("join").scrollIntoView(); $("join-name").focus({ preventScroll: true }); }, 100);
