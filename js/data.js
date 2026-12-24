@@ -2,7 +2,7 @@
    You can add your own crisis to the CRISES list by copying one block and changing the words. */
 "use strict";
 
-const FOUNDERS = [["Founder", "Ailul Islam Arnob"], ["Co-founder", "Ojayer Ibn Omar"]];
+const FOUNDERS = [["Founder", "Aliul Islam Arnob"]];
 
 /* rule: majority, veto (a permanent member voting against blocks) or consensus (any vote against blocks) */
 const COMMITTEES = [
