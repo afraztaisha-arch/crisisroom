@@ -219,9 +219,6 @@ function publish() {
   for (const s of G.seats) cards[s.id] = { at, name: s.name, country: s.country, marks: Object.assign({}, s.marks), total: total(s.marks, G.mode), comment: s.comment, committee: G.committee.name, title: G.crisis.title, level: LEVELS[G.level].label, rounds: G.round, award: "" };
   Object.values(cards).filter((c) => c.total != null).sort((a, b) => b.total - a.total).slice(0, AWARDS.length).forEach((c, i) => { c.award = AWARDS[i]; });
   G.results = { at, cards }; G.status = "done";
-  const board = load("cr-board", []);
-  for (const c of Object.values(cards)) if (c.total != null) board.push({ at, name: c.name, total: c.total, committee: G.committee.short.replace(/\.$/, ""), level: G.level });
-  keep("cr-board", board.slice(-300));
   keep("cr-played", [...new Set(load("cr-played", []).concat(G.crisis.id))]);
   changed(); window.scrollTo(0, 0);
 }
@@ -332,9 +329,8 @@ function tickClock() {
 }
 
 function renderHome() {
-  const board = load("cr-board", []), history = load("cr-history", []);
-  $("board-wrap").hidden = !board.length;
-  setHTML($("board-home"), boardHTML(board));
+  const history = load("cr-history", []);
+  $("progress-wrap").hidden = !history.length;
   setHTML($("progress-home"), history.length ? "<h2>your progress.</h2>" + graphHTML(history) : "");
   const resume = load("cr-game", null);
   setHTML($("resume"), resume && resume.v === 1 ? '<div class="notice"><span>A session is still open: <strong>' + esc(resume.crisis.title) + '</strong>.</span><span class="row"><button type="button" class="primary" data-act="resume">Resume</button><button type="button" data-act="discard">Delete it</button></span></div>' : "");
@@ -355,13 +351,6 @@ function preview() {
   const c = chosenCommittee();
   $("custom-wrap").hidden = c.id !== "custom";
   showRoom($("room-preview"), { room: c.id, name: c.id === "custom" ? "crisis." : c.short, seats: ["China", "Brazil", "Egypt", "France", "India"].map((n, i) => ({ id: "p" + i, name: n })), active: null, raised: [] });
-}
-function boardHTML(board) {
-  const people = new Map();
-  for (const b of board) { const k = String(b.name).toLowerCase(), p = people.get(k) || { name: b.name, games: [] }; p.games.push(Number(b.total)); p.last = b.committee; people.set(k, p); }
-  const rows = [...people.values()].map((p) => { const top = p.games.slice().sort((a, b) => b - a).slice(0, 3); return { name: p.name, n: p.games.length, last: p.last, score: Math.round(top.reduce((a, b) => a + b, 0) / top.length) }; }).sort((a, b) => b.score - a.score).slice(0, 15);
-  if (!rows.length) return '<p class="muted">Sessions you chair on this device are listed here, ranked by each person\u2019s best three totals.</p>';
-  return '<ol class="board">' + rows.map((p, i) => "<li><b>" + (i + 1) + "</b><span><strong>" + esc(p.name) + '</strong><span class="small muted">' + p.n + (p.n === 1 ? " session" : " sessions") + ", last in " + esc(p.last) + '</span></span><b class="pts">' + p.score + "</b></li>").join("") + '</ol><p class="small muted">Kept on this device only. <button type="button" class="link" data-act="clear-board">Clear the leaderboard</button></p>';
 }
 
 function renderLobby() {
@@ -547,7 +536,7 @@ function renderResults() {
   const table = chair ? Object.values(G.results.cards).filter((x) => x.total != null).sort((a, b) => b.total - a.total) : s.results.table;
   let out = '<h2>results.</h2><div class="chips"><button type="button" data-act="mode" data-m="short" data-k="m-short" aria-pressed="' + (ui.mode === "short") + '">Short feedback</button><button type="button" data-act="mode" data-m="detailed" data-k="m-detailed" aria-pressed="' + (ui.mode === "detailed") + '">Detailed feedback</button></div>';
   if (table.length) out += '<ol class="board">' + table.map((c, i) => "<li><b>" + (i + 1) + "</b><span><strong>" + esc(c.country) + '</strong><span class="small">' + esc(c.name) + (c.award ? " \u00b7 " + c.award : "") + '</span></span><b class="pts">' + c.total + "</b></li>").join("") + "</ol>";
-  if (chair) out += G.seats.slice().sort((a, b) => ((G.results.cards[b.id] || {}).total || 0) - ((G.results.cards[a.id] || {}).total || 0)).map((x) => (G.results.cards[x.id] ? cardHTML(x.id, G.results.cards[x.id]) : "")).join("") + '<div class="start"><p>Ending the session deletes this crisis. Scores stay on your leaderboard.</p><button type="button" data-act="close">End session</button></div>';
+  if (chair) out += G.seats.slice().sort((a, b) => ((G.results.cards[b.id] || {}).total || 0) - ((G.results.cards[a.id] || {}).total || 0)).map((x) => (G.results.cards[x.id] ? cardHTML(x.id, G.results.cards[x.id]) : "")).join("") + '<div class="start"><p>Ending the session deletes this crisis and its scores. Save the scorecards first.</p><button type="button" data-act="close">End session</button></div>';
   else out += s.results.card ? cardHTML(s.me, s.results.card) + graphHTML(load("cr-history", [])) : '<p class="muted">You were not marked in this session.</p>';
   setHTML($("results"), out);
 }
@@ -599,7 +588,6 @@ const ACTIONS = {
   close: () => ACTIONS.leave(),
   resume: () => { const g = load("cr-game", null); if (!g) return; G = g; role = "chair"; G.busy = ""; if (G.ai) aiWake(); for (const s of G.seats) if (s.token) s.online = false; if (G.mode === "online") openRoom(); schedule(); },
   discard: () => { if (confirm("Delete the open session?")) { keep("cr-game", null); schedule(); } },
-  "clear-board": () => { if (confirm("Clear every score on this device's leaderboard?")) { keep("cr-board", null); schedule(); } },
   "copy-link": (b) => copy(b.dataset.url, "Invite link copied."),
   remove: (b) => { const i = G.seats.findIndex((s) => s.id === b.dataset.id); if (i < 0) return; const [s] = G.seats.splice(i, 1); for (const [c, info] of conns) if (info.seat === s.id) { info.seat = null; try { c.send({ t: "no", why: "The chair removed you from the room." }); } catch (e) { /* gone */ } } changed(); },
   begin: () => { if (G.ai) aiBegin(); else if (G.seats.length) release(); },
