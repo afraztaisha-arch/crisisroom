@@ -769,7 +769,7 @@ function build() {
   $("crises").innerHTML = pick("surprise", "Surprise me", "A ready-made crisis nobody sees until you start", true) + pick("ai", "New crisis by the AI", "Written fresh for this session. Needs the AI chair or helper") + CRISES.map((c) => pick(c.id, c.title, c.type + " \u00b7 " + c.place + (played.includes(c.id) ? " \u00b7 played here" : ""))).join("") + pick("own", "Write your own", "Use your own title and updates below");
   $("set-level").innerHTML = Object.entries(LEVELS).map(([k, l]) => '<label><input type="radio" name="level" value="' + k + '"' + (k === "beginner" ? " checked" : "") + "><span>" + l.label + "</span></label>").join("");
   setText($("level-note"), LEVELS.beginner.note);
-  $("founders").innerHTML = FOUNDERS.map((f) => "<div><strong>" + f[1] + "</strong><span>" + f[0] + "</span></div>").join("");
+  $("founders").innerHTML = FOUNDERS.map((f) => "<div><strong>" + f[1] + "</strong><span>" + f[0] + "</span><a href=\"mailto:aliulislam210110@gmail.com\" style=\"display:inline-flex;align-items:center;min-height:44px\">Contact: aliulislam210110@gmail.com</a></div>").join("");
   canRunAI().then((yes) => { if (yes) return; $("ai-size").hidden = true; document.querySelectorAll('input[name="who"]').forEach((x) => { if (x.value) x.disabled = true; }); setText($("ai-note"), "This device cannot run the AI. Use a laptop or desktop with an up-to-date Chrome or Edge. You can still chair."); $("ai-size").after($("ai-note")); });
   document.querySelectorAll('[data-act="mic"]').forEach((b) => { b.hidden = !Recognise; });
 }
